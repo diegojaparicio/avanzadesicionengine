@@ -1,0 +1,670 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AVANZA Decision Engine</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: policy-document navy header strip, then a two-pane console (applicant | decision), then a stress-test table. */
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --sunk:#eaeef5; --ink:#14213a; --muted:#5b6782; --line:#d6dce8;
+  --navy:#1f3a68; --accent:#2c68b0; --teal:#1d7774;
+  --good:#2d7a3a; --good-bg:#e5f2e7; --warn:#9a6a00; --warn-bg:#fbf0d6; --bad:#b0281f; --bad-bg:#fbe5e3;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d131d; --surface:#151d2b; --sunk:#1b2535; --ink:#e4e9f2; --muted:#94a1b9; --line:#2a3548;
+  --navy:#9dbbea; --accent:#6ea4e6; --teal:#56b4ae;
+  --good:#6cc47a; --good-bg:#16301c; --warn:#e3b04a; --warn-bg:#352a10; --bad:#f0766c; --bad-bg:#3a1714; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d131d; --surface:#151d2b; --sunk:#1b2535; --ink:#e4e9f2; --muted:#94a1b9; --line:#2a3548;
+  --navy:#9dbbea; --accent:#6ea4e6; --teal:#56b4ae;
+  --good:#6cc47a; --good-bg:#16301c; --warn:#e3b04a; --warn-bg:#352a10; --bad:#f0766c; --bad-bg:#3a1714; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:20px}
+header{display:grid;gap:4px}
+.eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font-size:26px;font-weight:700;color:var(--navy);text-wrap:balance;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:70ch}
+h2{margin:0;font-size:16px;font-weight:600}
+h3{margin:0;font-size:11.5px;font-family:var(--mono);font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:14px;min-width:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* rules bar */
+.rules{display:grid;gap:12px}
+.rules-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--sunk)}
+.seg button{font:inherit;font-weight:500;border:0;background:transparent;color:var(--muted);padding:7px 14px;cursor:pointer}
+.seg button.on{background:var(--navy);color:var(--surface)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mode-note{font-size:12.5px;color:var(--muted)}
+.revs{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.rev{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.rev.on{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 8%,var(--surface))}
+.rev input[type=checkbox]{margin-top:3px;accent-color:var(--teal)}
+.rev b{font-weight:600;font-size:13px}
+.rev .sub{grid-column:2;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rev .sub input{width:64px}
+
+/* console grid */
+.console{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){.console{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+.loaded{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.loaded .name{font-weight:600}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
+legend{padding:0;margin-bottom:8px}
+.fields{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fields .wide{grid-column:1/-1}
+label.f{display:grid;gap:3px;font-size:12.5px;color:var(--muted);min-width:0}
+input[type=number],select{font:inherit;font-family:var(--mono);font-size:13.5px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;width:100%;box-sizing:border-box;min-width:0}
+select{font-family:var(--sans)}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input:disabled,select:disabled{opacity:.45}
+.check{display:flex;gap:8px;align-items:center;font-size:13px}
+.check input{accent-color:var(--accent)}
+.hint{font-size:11.5px;color:var(--muted)}
+hr.s{border:0;border-top:1px solid var(--line);margin:2px 0}
+
+/* decision */
+.verdict{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:6px;flex-wrap:wrap}
+.verdict .pill{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.verdict .vt{font-weight:600}
+.verdict .vs{font-size:12.5px;color:var(--muted)}
+.v-approved{background:var(--good-bg)} .v-approved .pill{color:var(--good)}
+.v-conditional{background:var(--warn-bg)} .v-conditional .pill{color:var(--warn)}
+.v-rejected{background:var(--bad-bg)} .v-rejected .pill{color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+@media (max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);padding:10px 12px;display:grid;gap:2px}
+.kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.kpi .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:17px;font-weight:600}
+.kpi .d{font-size:11.5px;color:var(--muted)}
+.factors{display:grid;gap:8px}
+.factor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:baseline}
+.factor .nm{font-size:13px}
+.factor .pt{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px}
+.factor .pt small{color:var(--muted)}
+.bar{grid-column:1/-1;height:6px;background:var(--sunk);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.factor.changed .bar i{background:var(--teal)}
+.dtiz{display:grid;gap:4px}
+.zone{position:relative;height:10px;border-radius:3px;display:grid;grid-template-columns:60fr 20fr 20fr;overflow:visible}
+.zone span:nth-child(1){background:var(--good);opacity:.55;border-radius:3px 0 0 3px}
+.zone span:nth-child(2){background:var(--warn);opacity:.55}
+.zone span:nth-child(3){background:var(--bad);opacity:.55;border-radius:0 3px 3px 0}
+.zone .mk{position:absolute;top:-4px;width:3px;height:18px;background:var(--ink);border-radius:2px;transform:translateX(-1px)}
+.zone-l{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.gates,.flags{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gates li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:baseline;font-size:13px}
+.gates .ic{font-family:var(--mono);font-weight:600}
+.gates .ok .ic{color:var(--good)} .gates .no .ic{color:var(--bad)}
+.gates .ar{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.flags li{font-size:13px;padding:8px 10px;border-radius:5px;border-left:3px solid var(--line);background:var(--bg)}
+.flags li.warn{border-left-color:var(--warn)} .flags li.bad{border-left-color:var(--bad)} .flags li.info{border-left-color:var(--accent)} .flags li.good{border-left-color:var(--good)}
+.compare{font-size:12.5px;color:var(--muted);padding-top:10px;border-top:1px dashed var(--line)}
+.compare b{color:var(--ink)}
+
+/* cases table */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;background:var(--sunk);white-space:nowrap}
+th.grp{text-align:center;border-left:1px solid var(--line)}
+td.gl{border-left:1px solid var(--line)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--sunk)}
+tbody tr.sel td{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+tbody tr:last-child td{border-bottom:0}
+.tag{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;white-space:nowrap}
+.tag.approved{background:var(--good-bg);color:var(--good)} .tag.conditional{background:var(--warn-bg);color:var(--warn)} .tag.rejected{background:var(--bad-bg);color:var(--bad)}
+.delta{font-family:var(--mono);font-size:12px;white-space:nowrap}
+.delta.dn{color:var(--bad)} .delta.up{color:var(--good)} .delta.eq{color:var(--muted)}
+.cdesc{font-size:12px;color:var(--muted)}
+.findings{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.finding{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);display:grid;gap:4px;font-size:13px}
+.finding b{font-size:13.5px}
+
+/* params */
+details.params{background:var(--surface);border:1px solid var(--line);border-radius:6px}
+details.params summary{cursor:pointer;padding:12px 16px;font-weight:600}
+details.params .inner{padding:0 16px 16px;display:grid;gap:14px}
+.ptable{min-width:420px}
+.ptable input{max-width:100px}
+.prow{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .25s ease}.zone .mk{transition:left .25s ease}}
+.ladder{min-width:560px;font-size:12.5px}
+.ladder td,.ladder th{padding:6px 8px}
+.ladder tr.sel td{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.rev .sub label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.rev .sub label input{width:auto;accent-color:var(--teal)}
+.refgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.refcard{border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:grid;gap:6px;align-content:start;background:var(--bg)}
+.refcard b{font-size:13px}
+.refcard table{min-width:0;font-size:12.5px}
+.refcard td{padding:3px 0;border:0}
+.refcard td:last-child{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.refcard .new td{color:var(--teal)}
+#launchPanel .rev{grid-template-columns:0 1fr;column-gap:0}
+#launchPanel .rev .sub{grid-column:1/-1}
+fieldset[hidden]{display:none!important}
+.console{align-items:start}
+#optTable td.num{white-space:nowrap}
+#optTable tr.pick{cursor:pointer}
+#optTable tr.pick:hover td{background:var(--sunk)}
+</style>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">POL-CR-001 · Versión 03 · borrador para revisión · 1 dic 2026</div>
+    <h1>AVANZA Decision Engine</h1>
+    <p>Runs an applicant through every rule in Política de Créditos v03: eligibility, income evidence, automatic rejections, the 100-point matrix, the plan ladder at the 36-month reference term, the financing options with the recommended option, and the resolution. Launch mode adds the stricter first-months rules on top.</p>
+  </header>
+
+  <section class="panel rules" aria-label="Rule set">
+    <div class="rules-top">
+      <div class="seg" role="group" aria-label="Rule set">
+        <button type="button" id="mPolicy">Política v03</button>
+        <button type="button" id="mLaunch">Launch mode</button>
+      </div>
+      <span class="mode-note" id="modeNote"></span>
+    </div>
+    <div class="revs" id="launchPanel">
+      <div class="rev on"><span></span><b>Plans open during launch</b>
+        <div class="sub" id="lPlans"></div>
+        <div class="sub">Lend only to the least risky clients. Everything else is exactly as in Política v03.</div>
+      </div>
+    </div>
+  </section>
+
+  <details class="params" id="refBox">
+    <summary>Scoring matrix reference (Tabla 6)</summary>
+    <div class="inner" id="refInner"></div>
+  </details>
+
+  <div class="console">
+    <form class="panel" id="app" autocomplete="off">
+      <div class="loaded"><span class="name" id="caseName">Custom applicant</span><span class="hint">Edit any field, or pick a case below</span></div>
+      <fieldset>
+        <legend><h3>Applicant</h3></legend>
+        <div class="fields">
+          <label class="f wide">Profile (Art. 5)
+            <select id="profile">
+              <option value="PF01">PF-01 · Asalariado formal</option>
+              <option value="PF02">PF-02 · Comerciante independiente</option>
+              <option value="PF03">PF-03 · Trabajador independiente</option>
+              <option value="PF04">PF-04 · Receptor de remesas</option>
+              <option value="PJ01" disabled>PJ-01 · Empresas (no scoring rules in the policy)</option>
+            </select>
+          </label>
+          <label class="f">Age<input type="number" id="age" min="16" max="80"></label>
+          <label class="f"><span id="tenureLbl">Time in job (months)</span><input type="number" id="tenure" min="0"></label>
+          <label class="f wide">Net monthly verifiable income ($) <span class="hint" id="incHint"></span><input type="number" id="income" min="0" step="10"></label>
+          <label class="f wide">Income evidence (Art. 11, Tabla 3)
+            <select id="ev"><option value="C">Completa: third-party documents covering 3 months (6 for remittances) and all income declared</option><option value="I">Incompleta o informal: partial, shorter, or informal evidence</option><option value="N">Inexistente: only the applicant’s statement</option></select>
+          </label>
+        </div>
+      </fieldset>
+      <hr class="s">
+      <fieldset>
+        <legend><h3>Equifax (Art. 19)</h3></legend>
+        <div class="fields">
+          <label class="f">Segment
+            <select id="seg">
+              <option value="SD">Sin datos (no information)</option>
+              <option value="NB">No bancarizada</option>
+              <option value="EQ0">Clean EQ0</option>
+              <option value="GT0">Clean GT0</option>
+              <option value="DIRTY">Dirty</option>
+            </select>
+          </label>
+          <label class="f">Score<input type="number" id="score" min="1" max="999"></label>
+        </div>
+      </fieldset>
+      <fieldset id="routeA">
+        <legend><h3>F5 · Payment behavior, Route A (with history)</h3></legend>
+        <div class="fields">
+          <label class="f">No current arrears<select id="a1"><option value="c">Yes (4)</option><option value="p">Partial (2)</option><option value="n">No (0)</option></select></label>
+          <label class="f">On time, last 12 months<select id="a2"><option value="c">Yes (4)</option><option value="n">No (0)</option></select></label>
+          <label class="f wide">No serious or repeated defaults<select id="a3"><option value="c">Yes (2)</option><option value="p">Partial (1)</option><option value="n">No (0)</option></select></label>
+        </div>
+      </fieldset>
+      <fieldset id="routeB">
+        <legend><h3>F5 · Payment behavior, Route B (alternative proof)</h3></legend>
+        <div class="fields">
+          <label class="f wide">Regular payment proven (utility bills 6 months, or another obligation 12 months)<select id="b1"><option value="c">Complete (8)</option><option value="p">Partial (4)</option><option value="n">None (0)</option></select></label>
+          <label class="f wide">No negative payment history<select id="b2"><option value="c">Yes (2)</option><option value="p">Partial (1)</option><option value="n">No (0)</option></select></label>
+        </div>
+      </fieldset>
+      <hr class="s">
+      <fieldset>
+        <legend><h3>F4 · Verification and file</h3></legend>
+        <div class="fields">
+          <label class="f">Documents valid and consistent<select id="vdoc"><option value="c">Complete (4)</option><option value="p">Partial (2)</option><option value="n">Fails (0)</option></select></label>
+          <label class="f">Income backed and verifiable<select id="vinc"><option value="c">Complete (3)</option><option value="p">Partial (1)</option><option value="n">Fails (0)</option></select></label>
+          <label class="f">Address and contact verified<select id="vaddr"><option value="c">Complete (2)</option><option value="p">Partial (1)</option><option value="n">Fails (0)</option></select></label>
+          <label class="f">References: one personal/family and one professional verified<select id="vrefs"><option value="c">Yes (1)</option><option value="n">Not yet (0)</option></select></label>
+          <label class="check wide"><input type="checkbox" id="call"> Validation call completed (Art. 14)</label>
+          <label class="check wide"><input type="checkbox" id="docsIn"> All required documents received (Arts. 12–13)</label>
+          <label class="check wide"><input type="checkbox" id="negRef"> Negative reference or inconsistency found (Arts. 4b, 16)</label>
+        </div>
+      </fieldset>
+      <hr class="s">
+      <fieldset>
+        <legend><h3>Motorcycle and loan</h3></legend>
+        <div class="fields">
+          <label class="f">Motorcycle price ($)<input type="number" id="price" min="0" step="50"></label>
+          <label class="f">Prima offered (%)<input type="number" id="down" min="0" max="100" step="1"></label>
+          <span class="hint wide">No term to choose: the plan is set at the 36-month reference term, and the engine offers one option per allowed term with a recommended one (Secc. 20.1, 24.1).</span>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="panel" id="out" aria-live="polite"></section>
+  </div>
+
+  <section class="panel" aria-label="Stress test cases">
+    <div class="loaded"><h2>Stress test cases</h2><span class="hint" id="apprate"></span></div>
+    <div class="tablewrap"><table id="cases"></table></div>
+    <h3>What the cases show</h3>
+    <div class="findings" id="findings"></div>
+  </section>
+
+  <details class="params">
+    <summary>Policy parameters</summary>
+    <div class="inner">
+      <p class="hint" style="margin:0">Values from Arts. 9, 11, 19.7, 20.1 and 24 (Tabla 18). Rates are set without IVA; the TME is rate × 1.13, rounded to two decimals, which reproduces Tablas 19, 21, 22 and 25 to the cent. The bi-monthly cuota uses TME ÷ 24 per period.</p>
+      <div class="tablewrap"><table class="ptable" id="ptable"></table></div>
+      <div class="prow">
+        <label class="f">Minimum net income ($)<input type="number" id="p_inc" step="0.01"></label>
+        <label class="f">Payment limit (%)<input type="number" id="p_base" step="1"></label>
+        <label class="f">Limit with Supervisor, Plans 1–2 (%)<input type="number" id="p_ext" step="1"></label>
+        <label class="f">Credit-history minimum (F1 + F5)<input type="number" id="p_hist" step="1"></label>
+        <label class="f">Legal maximum amount ($)<input type="number" id="p_legal" step="1"></label>
+        <label class="f">Usury cap (%)<input type="number" id="p_usury" step="0.01"></label>
+        <label class="f">IVA on interest (%)<input type="number" id="p_iva" step="1"></label>
+      </div>
+      <h3>Adjustment clause for incomplete or informal income evidence (Art. 11)</h3>
+      <div class="prow">
+        <label class="check"><input type="checkbox" id="p_adjOn"> Clause active (Supervisor turns it on when that group’s 30+ day delinquency is 3 points or more above the complete-evidence group, measured from 6 months or 100 loans)</label>
+        <label class="f">Income adjustment (%)<input type="number" id="p_adjPct" step="1"></label>
+      </div>
+      <h3>Collateral check (Art. 25, reference only, not part of decisions)</h3>
+      <p class="hint" style="margin:0">With each plan’s minimum prima, does the balance owed stay below the bike’s value every month? Uses the median depreciation curve of Anexo 5 (Tabla 33), linear between year-ends. Margin = smallest gap between value and balance, as % of the bike’s price.</p>
+      <div class="prow">
+        <label class="f">Year 1 (%)<input type="number" id="d_0" step="1"></label><label class="f">Year 2 (%)<input type="number" id="d_1" step="1"></label><label class="f">Year 3 (%)<input type="number" id="d_2" step="1"></label><label class="f">Year 4 (%)<input type="number" id="d_3" step="1"></label><label class="f">Year 5 (%)<input type="number" id="d_4" step="1"></label>
+      </div>
+      <div class="tablewrap"><table class="ptable" id="ctable"></table></div>
+    </div>
+  </details>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+/* ---------- policy parameters (Tabla 18, Arts. 8, 9, 11, 19.7, 20.1, 24) ---------- */
+const P={
+  plans:[
+    {id:1,min:80,rate:45.40,term:48,down:10,minAmt:1000,maxAmt:4900},
+    {id:2,min:65,rate:55.20,term:48,down:15,minAmt:1000,maxAmt:3500},
+    {id:3,min:50,rate:65.80,term:36,down:20,minAmt:1000,maxAmt:3000},
+    {id:4,min:40,rate:73.00,term:36,down:25,minAmt:1000,maxAmt:2500}],
+  minIncome:408.80, base:30, ext:40, extPlans:[1,2], hist:20, legalMax:4900, usury:82.87, iva:13,
+  refTerm:36,                      // Sección 20.1: reference term for the ladder
+  adjOn:false, adjPct:15,          // Art. 11: cláusula de ajuste (incomplete or informal income evidence)
+  dep:[18,28,36,44,51]             // Anexo 5, Tabla 33, median curve (Art. 25 check)
+};
+let MODE='policy';
+const LAUNCH={plans:{1:true,2:true,3:false,4:false}};
+const TMIN={PF01:3,PF02:6,PF03:6,PF04:6};
+const TLBL={PF01:'Time in job',PF02:'Time in business',PF03:'Time in activity',PF04:'Consecutive months of remittances'};
+const EVL={C:'Completa',I:'Incompleta o informal',N:'Inexistente'};
+const F4P={vdoc:{c:4,p:2,n:0},vinc:{c:3,p:1,n:0},vaddr:{c:2,p:1,n:0},vrefs:{c:1,n:0}};
+const FAP={a1:{c:4,p:2,n:0},a2:{c:4,n:0},a3:{c:2,p:1,n:0}};
+const FBP={b1:{c:8,p:4,n:0},b2:{c:2,p:1,n:0}};
+const TERMS=[12,24,36,48];          // Sección 24.1 rule 9
+const RES={approved:'Aprobada',conditional:'Preaprobada condicionada',pending:'Pendiente',rejected:'Rechazada'};
+const FN={f1:'F1 · Score de Equifax',f2:'F2 · Relación cuota-ingreso',f3:'F3 · Estabilidad',f4:'F4 · Verificación',f5:'F5 · Comportamiento crediticio'};
+
+const money=n=>'$'+(isFinite(n)?n:0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money0=n=>'$'+Math.round(n).toLocaleString('en-US');
+const pct=(n,d=1)=>isFinite(n)?(n*100).toFixed(d)+'%':'—';
+const EPS=1e-9;
+
+/* ---------- pricing (Sección 24.2) ---------- */
+function tme(p){return Math.round(p.rate*(1+P.iva/100)*100)/100}
+function monthlyPer1(p,months){const i=tme(p)/100/24,n=months*2;return 2*i/(1-Math.pow(1+i,-n))}   // two bi-monthly cuotas
+function flatAPR(p,months){const m=monthlyPer1(p,months);return (m*months-1)/(months/12)}
+function sortedPlans(){return P.plans.slice().sort((a,b)=>b.min-a.min)}
+function planMaxScore(p){const s=sortedPlans(),i=s.indexOf(p);return i>0?s[i-1].min-1:100}
+
+/* ---------- factors ---------- */
+function f1(seg,score){ // Tabla 7
+  if(seg==='DIRTY')return{pts:null,rej:'Segmento Dirty: automatic rejection (Sección 19.4)'};
+  if(seg==='SD')return{pts:10};
+  if(!(score>=1))return{pts:null,rej:'Score missing for a segment that has one'};
+  if(score<=300)return{pts:null,rej:'Equifax score 1–300: automatic rejection (Sección 19.4)'};
+  if(score>=801)return{pts:30};if(score>=701)return{pts:25};if(score>=601)return{pts:20};
+  if(score>=501)return{pts:15};if(score>=401)return{pts:10};return{pts:5};
+}
+function f2(r){if(r<=.15+EPS)return 30;if(r<=.20+EPS)return 25;if(r<=.25+EPS)return 20;if(r<=.30+EPS)return 15;if(r<=.35+EPS)return 10;if(r<=.40+EPS)return 5;return 0}
+function f3(m){if(m>=24)return 20;if(m>=12)return 15;if(m>=6)return 10;if(m>=3)return 5;return 0}
+function routeOf(seg){return seg==='EQ0'||seg==='GT0'?'A':seg==='DIRTY'?null:'B'}
+function f5(a){
+  const r=routeOf(a.seg);
+  if(r==='A'){const a2=a.seg==='GT0'?'n':a.a2;return{route:'A',pts:FAP.a1[a.a1]+FAP.a2[a2]+FAP.a3[a.a3],gt0:a.seg==='GT0'}}
+  if(r==='B')return{route:'B',pts:FBP.b1[a.b1]+FBP.b2[a.b2]};
+  return{route:null,pts:0};
+}
+
+/* ---------- rule sets ---------- */
+function rulesFor(m){
+  if(m==='launch')return{launch:true,plans:LAUNCH.plans,hist:P.hist};
+  return{launch:false,hist:P.hist};
+}
+function maxAmtFor(p,R){return Math.min(p.maxAmt,P.legalMax)}
+
+/* one financing option: plan p, term t, payment limit lim on capacity income capInc (Sección 24.1 rules 1–3) */
+function option(a,p,t,lim,capInc,R){
+  const per1=monthlyPer1(p,t);
+  const baseDown=a.price*Math.max(a.down,p.down)/100;             // rule 1 a) and b)
+  const capFin=capInc*lim/per1;                                     // rule 1 c) and rule 2
+  const maxAmt=maxAmtFor(p,R);                                      // rule 1 d) and rule 4
+  const capDown=a.price-capFin, maxDown=a.price-maxAmt;
+  const down=Math.max(baseDown,capDown,maxDown,0);
+  const fin=Math.max(0,a.price-down);
+  let bind='base';if(down>baseDown+0.005)bind=capDown>=maxDown?'capacity':'max';
+  return{p,t,lim,per1,fin,down,downPct:a.price>0?down/a.price:0,pay:fin*per1,ratioCap:capInc>0?fin*per1/capInc:Infinity,
+    baseDown,bind,maxAmt,valid:fin>=p.minAmt-EPS&&fin<=maxAmt+EPS};
+}
+/* rule 10: shortest valid option whose prima doesn't exceed max(plan minimum, client's); else the lowest prima (ties: shorter term) */
+function recommend(opts){
+  const v=opts.filter(o=>o.valid);if(!v.length)return null;
+  const noExtra=v.find(o=>o.down<=o.baseDown+0.005);if(noExtra)return noExtra;
+  return v.reduce((b,o)=>o.down<b.down-0.005?o:b);
+}
+
+function evaluate(a,R){
+  const gates=[],flags=[],counters=[],pend=[];
+  const inc=a.income;                                                        // declared income: min income and matrix (Art. 11)
+  const adj=P.adjOn&&a.ev==='I';
+  const capInc=adj?inc*(1-P.adjPct/100):inc;                                 // payment limit base when the clause is active
+  const ageOk=a.age>=19&&a.age<=60;
+  gates.push({l:'Age between 19 and 60',v:a.age+' yrs',ok:ageOk,art:'Art. 8'});
+  const ageMax=a.age>=60?24:48;
+  gates.push({l:`Net income at least ${money(P.minIncome)}`,v:money(inc),ok:inc>=P.minIncome-EPS,art:'Art. 9'});
+  gates.push({l:'Income evidence presented (not only the applicant’s statement)',v:EVL[a.ev],ok:a.ev!=='N',art:'Art. 11, 52'});
+  const tmin=TMIN[a.profile];
+  gates.push({l:`${TLBL[a.profile]}: at least ${tmin} months`,v:a.tenure+' mo',ok:a.tenure>=tmin,art:'Art. 10'});
+  const F1=f1(a.seg,a.score);
+  gates.push({l:a.seg==='DIRTY'?'Not in Equifax segment Dirty':'Equifax score not 1–300',v:a.seg==='SD'?'sin datos':a.seg==='DIRTY'?'Dirty':String(a.score),ok:F1.pts!=null,art:'Secc. 19.4'});
+  const F5=f5(a);
+  const fv={f1:F1.pts??0,f3:f3(a.tenure),f4:F4P.vdoc[a.vdoc]+F4P.vinc[a.vinc]+F4P.vaddr[a.vaddr]+F4P.vrefs[a.vrefs],f5:F5.pts};
+  const hist=fv.f1+fv.f5;
+  if(F1.pts!=null)gates.push({l:`Credit history F1 + F5 at least ${R.hist} of 40`,v:hist+' pts',ok:hist>=R.hist,art:'Secc. 19.7'});
+
+  /* ladder at the 36-month reference term (Sección 20.1) */
+  const ladder=sortedPlans().map(p=>{
+    const t=P.refTerm;
+    const d=Math.max(a.down,p.down)/100;
+    const fin=Math.max(0,a.price*(1-d));
+    const pay=fin*monthlyPer1(p,t);
+    const ratio=inc>0?pay/inc:Infinity;
+    const f2v=f2(ratio);
+    const total=F1.pts==null?null:fv.f1+f2v+fv.f3+fv.f4+fv.f5;
+    return{p,t,d,fin,pay,ratio,f2v,total,ok:total!=null&&total>=p.min};
+  });
+  const hit=ladder.find(x=>x.ok)||null;
+  const shown=hit||ladder[ladder.length-1];
+  if(F1.pts!=null)gates.push({l:`Total score at least ${sortedPlans()[3].min} (at Plan 4 conditions)`,v:(hit?hit.total:shown.total)+' pts',ok:!!hit,art:'Art. 20.1, 24'});
+
+  /* launch overlay */
+  if(R.launch){
+    const open=Object.keys(R.plans).filter(k=>R.plans[k]).map(k=>'Plan '+k);
+    if(hit)gates.push({l:`Launch mode: only ${open.join(' and ')||'no plans'}`,v:'assigned Plan '+hit.p.id,ok:!!R.plans[hit.p.id],art:'Launch'});
+  }
+
+  /* financing options and recommended option (Sección 24.1 rules 1–3, 9, 10; Art. 11) */
+  let opts=[],rec=null,authority='Motor de decisión',supervisor=false;
+  if(hit){
+    const p=hit.p,terms=TERMS.filter(t=>t<=Math.min(p.term,ageMax));
+    const build=lim=>terms.map(t=>option(a,p,t,lim,capInc,R));
+    opts=build(P.base/100);rec=recommend(opts);
+    if(rec&&adj){                                               // clause: keep the term that would apply without the adjustment
+      const plain=recommend(terms.map(t=>option(a,p,t,P.base/100,inc,R)));
+      const same=plain&&opts.find(o=>o.t===plain.t&&o.valid);
+      if(same)rec=same;
+      else if(plain)flags.push({t:'warn',m:`With the adjustment, the ${plain.t}-month option no longer meets the amount limits, so the recommended option follows Sección 24.1 rule 10.`});
+    }
+    if(!rec&&P.extPlans.includes(p.id)){                        // Art. 11: up to 40% in Plans 1–2 with Supervisor authorization
+      const o40=build(P.ext/100),r40=recommend(o40);
+      if(r40){opts=o40;rec=r40;supervisor=true;authority='Supervisor de Créditos';pend.push(`Supervisor authorization: cuota at ${pct(r40.ratioCap)} of ${adj?'adjusted ':''}income (limit ${P.ext}% in Plans 1–2)`)}
+    }
+    if(!rec){
+      const o=opts[opts.length-1]||option(a,p,P.refTerm,P.base/100,capInc,R);
+      gates.push({l:`At least one option finances ${money0(p.minAmt)}–${money0(maxAmtFor(p,R))}`,v:`longest term: ${money0(o.fin)}`,ok:false,art:'Art. 11, 24.1 r3'});
+      if(a.down>p.down&&a.price*(1-p.down/100)>=p.minAmt-EPS){
+        const ok2=recommend(terms.map(t=>option({...a,down:p.down},p,t,P.base/100,capInc,R)));
+        if(ok2)flags.push({t:'info',m:`The prima offered leaves less than ${money0(p.minAmt)} to finance. With a prima of at most ${money0(a.price-p.minAmt)} the client would have valid options.`});
+      }
+    }
+    if(ageMax<48&&ageOk)flags.push({t:'info',m:`Age 60: options limited to 24 months (Art. 8). The plan is still set at the 36-month reference term (Secc. 20.1).`});
+    if(rec){
+      if(rec.down>a.price*a.down/100+0.005){
+        const why=rec.bind==='capacity'?`so the cuota fits ${pct(rec.lim,0)} of ${adj?`income adjusted by ${P.adjPct}%`:'income'} (Art. 11)`:rec.bind==='max'?`to stay within the ${R.launch&&rec.maxAmt<Math.min(p.maxAmt,P.legalMax)?'launch':'Plan '+p.id} maximum of ${money0(rec.maxAmt)} (Secc. 24.1 r1 d)`:`the Plan ${p.id} minimum of ${p.down}%`;
+        counters.push({l:`Prima of ${pct(rec.downPct,1)} (${money0(rec.down)}) instead of the ${a.down}% offered, ${why}`,s:`prima ${pct(rec.downPct,0)} (${money0(rec.down)})`});
+      }
+      if(rec.t>36)flags.push({t:'info',m:`48-month loan: counts toward the portfolio limit (30% of balance, alert at 25%, Secc. 24.1 r5).`});
+      if(tme(p)>P.usury+EPS)gates.push({l:`TME within the usury cap of ${P.usury}%`,v:tme(p).toFixed(2)+'%',ok:false,art:'Secc. 24.2'});
+    }
+  }
+
+  /* resolution (Arts. 13, 14, 16, 22, 26) */
+  const failed=gates.filter(g=>!g.ok);
+  let res;
+  if(failed.length||!hit||!rec)res='rejected';
+  else{
+    if(!a.call)pend.push('validation call (Art. 14)');
+    if(a.vrefs!=='c')pend.push('one personal/family and one professional reference verified (Art. 16)');
+    [['vdoc','documents'],['vinc','income evidence'],['vaddr','address and contact']].forEach(([k,l])=>{if(a[k]!=='c')pend.push(`${l} not complete (Art. 22)`)});
+    if(!a.docsIn||a.negRef)res='pending';
+    else res=pend.length?'conditional':'approved';
+    if(a.negRef)authority='Analista de Créditos (human review)';
+  }
+  if(F1.pts!=null&&a.seg==='SD')flags.push({t:'info',m:`Sin datos in Equifax: F1 (Score de Equifax) gives 10 pts, the same as a new file (401–500). Needs the full Route B (10 pts) to reach the 20-point minimum.`});
+  if(F5.gt0)flags.push({t:'info',m:`Clean GT0: "on time, last 12 months" is 0 by definition (Tabla 16).`});
+  if(hit){const one=ladder[0],single=sortedPlans().find(p=>one.total!=null&&one.total>=p.min);
+    if(single&&single.id!==hit.p.id)flags.push({t:'info',m:`Ladder effect: at Plan 1 conditions the score is ${one.total} (Plan ${single.id}), but at Plan ${single.id}'s own conditions it falls below ${single.min}. Assigned Plan ${hit.p.id} (Secc. 20.2).`});
+  }
+  if(res!=='rejected'){
+    if(a.ev==='I'||a.profile==='PF02'||a.profile==='PF03')flags.push({t:'info',m:`Special tracking: ${[a.profile==='PF02'||a.profile==='PF03'?'informal sector (PF-02/PF-03)':'',a.ev==='I'?'incomplete or informal income evidence':''].filter(Boolean).join(' and ')} (Art. 11, Secc. 19.9).`});
+    if(adj)flags.push({t:'warn',m:`Adjustment clause active: payment limit applied to ${100-P.adjPct}% of declared income (${(P.base*(1-P.adjPct/100)).toFixed(1)}% of declared income${P.extPlans.includes(hit.p.id)?`, ${(P.ext*(1-P.adjPct/100)).toFixed(1)}% with Supervisor`:''}). Minimum income and the matrix still use declared income.`});
+    flags.push({t:'info',m:`Approval valid for 15 days (Art. 28). If the client adds prima after the offer, the ladder is run again with the new prima (Secc. 20.1).`});
+  }
+  return{gates,flags,counters,pend,fv,F1,F5,hist,ladder,hit,shown,opts,rec,supervisor,res,authority,failed,inc,capInc,adj,ageMax};
+}
+
+/* Art. 25 reference check: balance never above the bike's value (Anexo 5 median curve, linear between years) */
+function collateralCheck(){
+  const dep=m=>{const y=m/12,i=Math.floor(y),d=[0,...P.dep];if(i>=5)return d[5]/100;return(d[i]+(d[i+1]-d[i])*(y-i))/100};
+  return P.plans.map(p=>TERMS.filter(t=>t<=p.term).map(t=>{
+    const i=tme(p)/100/24,n=t*2;let bal=1-p.down/100;const pay=bal*i/(1-Math.pow(1+i,-n));let worst=-Infinity,wm=0;
+    for(let q=1;q<=n;q++){bal=bal*(1+i)-pay;const g=bal-(1-dep(q/2));if(g>worst){worst=g;wm=q/2}}
+    return{p,t,margin:-worst,month:wm};
+  }));
+}
+
+/* ---------- cases ---------- */
+const base={profile:'PF01',age:32,income:650,tenure:30,ev:'C',seg:'EQ0',score:720,a1:'c',a2:'c',a3:'c',b1:'c',b2:'c',vdoc:'c',vinc:'c',vaddr:'c',vrefs:'c',call:true,docsIn:true,negRef:false,price:2200,down:10};
+const C=(id,name,desc,o)=>({id,name,desc,a:{...base,...o}});
+const CASES=[
+ C('A','Salaried, good history','EQ0 score 720, 2.5 yrs in job',{}),
+ C('B','Remittances, no Equifax file','Sin datos, full Route B proof',{profile:'PF04',age:27,income:480,tenure:9,seg:'SD',score:0,price:2000}),
+ C('C','Same as B, partial proof','Route B only partly proven',{profile:'PF04',age:27,income:480,tenure:9,seg:'SD',score:0,price:2000,b1:'p'}),
+ C('D','Late once this year','Clean GT0, score 560',{seg:'GT0',score:560,income:600,tenure:18,price:2100}),
+ C('E','Low score, clean record','EQ0 score 350, no arrears',{score:350,income:700}),
+ C('F','Score below 300','EQ0 score 280',{score:280}),
+ C('G','Dirty segment','30+ days late in the last 6 months, score 650',{seg:'DIRTY',score:650}),
+ C('H','Age 60','Strong file, options limited to 24 months',{age:60,income:900,tenure:120,score:780,price:2600}),
+ C('I','Tight income','$450 income, $2,600 bike',{income:450,tenure:18,score:650,price:2600}),
+ C('J','Very cheap bike','$1,050 bike, 10% prima',{price:1050,score:760}),
+ C('K','Expensive bike, Plan 2','$4,500 bike: the policy’s own example (Secc. 24.1 r1)',{price:4500,score:620,income:1100,tenure:14}),
+ C('L','Day-one file, checks pending','Good file before call and references',{income:700,tenure:40,score:740,price:2300,call:false,vrefs:'n'}),
+ C('M','New delivery rider','PF-03, 4 months on the app',{profile:'PF03',age:22,income:520,tenure:4,seg:'SD',score:0,price:1700,ev:'I'}),
+ C('N','Negative reference','Otherwise good file',{negRef:true,score:700}),
+ C('O','Thin income','Plan 1 at minimum prima only fits a longer term',{income:420,score:820,tenure:60,price:2400}),
+ C('P','On the Plan 2 line','Reaches 65 only at Plan 1’s lower rate',{income:540,score:450,tenure:6,price:2400}),
+ C('Q','Policy example, Secc. 20.1','50 pts in other factors, $600 income, $2,500 bike',{score:550,tenure:12,income:600,price:2500}),
+ C('R','Same, 40% prima','The example’s client offering 40% prima',{score:550,tenure:12,income:600,price:2500,down:40}),
+ C('S','No income evidence','Only the applicant’s statement',{profile:'PF02',ev:'N',tenure:24,income:700}),
+ C('T','Market vendor, informal evidence','PF-02, costeo and photos only',{profile:'PF02',ev:'I',tenure:30,income:500,score:640,price:2300}),
+];
+let current=null,SEL=null;
+
+const FIELDS=['profile','age','income','tenure','ev','seg','score','a1','a2','a3','b1','b2','vdoc','vinc','vaddr','vrefs','price','down'];
+const NUMS=new Set(['age','income','tenure','score','price','down']);
+const CHK=['call','docsIn','negRef'];
+function readForm(){const a={};FIELDS.forEach(k=>{const v=$(k).value;a[k]=NUMS.has(k)?(parseFloat(v)||0):v});CHK.forEach(k=>a[k]=$(k).checked);return a}
+function writeForm(a){FIELDS.forEach(k=>$(k).value=a[k]);CHK.forEach(k=>$(k).checked=!!a[k]);syncForm()}
+function syncForm(){
+  const pr=$('profile').value,seg=$('seg').value;
+  $('tenureLbl').textContent=TLBL[pr]+' (months)';
+  $('score').disabled=seg==='SD';
+  const r=routeOf(seg);$('routeA').hidden=r!=='A';$('routeB').hidden=r!=='B';
+  $('a2').disabled=seg==='GT0';if(seg==='GT0')$('a2').value='n';
+  $('incHint').textContent=pr==='PF04'?'(6-month average of remittances)':pr==='PF01'?'(net pay after deductions)':'(3-month verifiable average)';
+}
+
+/* ---------- render ---------- */
+function chosen(e){if(!e.rec)return null;const s=SEL&&e.opts.find(o=>o.t===SEL&&o.valid);return s||e.rec}
+function renderOut(){
+  const a=readForm(),R=rulesFor(MODE),e=evaluate(a,R);
+  const ok=e.res!=='rejected',f=ok?chosen(e):null,p=e.hit?e.hit.p:null;
+  const isRec=f&&f===e.rec;
+  const title=!ok?(e.failed.length?e.failed.map(g=>g.l).join('; '):'Not eligible'):`${e.counters.length?'Declined as requested · accepted with conditions · ':''}Plan ${p.id}, TME ${tme(p).toFixed(2)}%`;
+  const facs=[['f1',e.fv.f1,30],['f2',e.hit?e.hit.f2v:e.shown.f2v,30],['f3',e.fv.f3,20],['f4',e.fv.f4,10],['f5',e.fv.f5,10]];
+  const ratio=f?f.pay/e.inc:e.shown.ratio, mk=Math.min(Math.max(ratio,0),.5)/.5*100;
+  const other=MODE==='policy'?'launch':'policy', o=evaluate(a,rulesFor(other));
+  const total=e.hit?e.hit.total:e.shown.total;
+  const optRows=e.opts.map(x=>{
+    const why=!x.valid?(x.fin<x.p.minAmt-EPS?`discarded: finances ${money0(x.fin)}, under ${money0(x.p.minAmt)}`:'discarded'):'';
+    return `<tr data-t="${x.t}" class="${f&&x.t===f.t?'sel':''}${x.valid&&ok?' pick':''}" ${x.valid&&ok?'tabindex="0"':''} style="${x.valid&&ok?'':'cursor:default;opacity:.55'}"><td><b>${x.t} mo</b>${x===e.rec?' <span class="tag approved">recommended</span>':''}</td><td class="num">${pct(x.downPct,1)} · ${money0(x.down)}</td><td class="num">${money0(x.fin)}</td><td class="num">${money(x.pay/2)}</td><td class="num">${pct(x.pay/e.inc)}</td><td class="num">${pct(flatAPR(x.p,x.t))}</td><td class="cdesc">${why||(x.bind==='capacity'?'prima set by payment limit':x.bind==='max'?'prima set by plan maximum':'')}</td></tr>`}).join('');
+  $('out').innerHTML=`
+  <div class="verdict v-${e.res==='pending'?'conditional':e.res}"><span class="pill">${RES[e.res]}</span><div><div class="vt">${title}</div><div class="vs">Decided by: ${ok?e.authority:'Motor de decisión (non-negotiable requirement)'}</div></div></div>
+  ${ok&&e.counters.length?`<div style="display:grid;gap:8px"><h3>Declined as requested. Accepted only with</h3><ul class="flags">${e.counters.map(c=>`<li class="warn">${c.l}</li>`).join('')}</ul></div>`:''}
+  ${ok&&e.pend.length?`<div style="display:grid;gap:8px"><h3>${e.res==='pending'?'Also required':'Required before definitive approval'}</h3><ul class="flags">${e.pend.map(x=>`<li class="warn">${x}</li>`).join('')}</ul></div>`:''}
+  ${ok&&(!a.docsIn||a.negRef)?`<ul class="flags">${!a.docsIn?'<li class="warn">Pendiente: important documents missing. The 4-business-hour clock restarts when they arrive (Art. 13).</li>':''}${a.negRef?'<li class="warn">Pendiente: negative reference or inconsistency goes to the Analista de Créditos for human review. Not an automatic rejection (Art. 16).</li>':''}</ul>`:''}
+  <div class="kpis">
+    <div class="kpi"><span class="k">Matrix score</span><span class="v">${total??'—'}<small style="font-size:12px;color:var(--muted)"> /100</small></span><span class="d">${p?`Plan ${p.id} (${p.min}–${planMaxScore(p)})`:'no plan'}</span></div>
+    <div class="kpi"><span class="k">Prima</span><span class="v">${f?pct(f.downPct,1):'—'}</span><span class="d">${f?money0(f.down)+' up front':'—'}</span></div>
+    <div class="kpi"><span class="k">Financed</span><span class="v">${f?money0(f.fin):'—'}</span><span class="d">${f?f.t+' months · '+f.t*2+' payments':'—'}</span></div>
+    <div class="kpi"><span class="k">Bi-monthly payment</span><span class="v">${f?money(f.pay/2):'—'}</span><span class="d">${f?money(f.pay)+' a month':'—'}</span></div>
+  </div>
+  ${p?`<div class="kpis">
+    <div class="kpi"><span class="k">TME (IVA incl.)</span><span class="v">${tme(p).toFixed(2)}%</span><span class="d">usury cap ${P.usury}%</span></div>
+    <div class="kpi"><span class="k">Rate without IVA</span><span class="v">${p.rate.toFixed(2)}%</span><span class="d">Tabla 18</span></div>
+    <div class="kpi"><span class="k">Flat rate (APR)</span><span class="v">${f?pct(flatAPR(p,f.t)):'—'}</span><span class="d">${f?'at '+f.t+' months':''}</span></div>
+    <div class="kpi"><span class="k">Plan limits</span><span class="v" style="font-size:14px">${money0(p.minAmt)}–${money0(maxAmtFor(p,R))}</span><span class="d">max ${Math.min(p.term,e.ageMax)} mo · prima ≥ ${p.down}%</span></div>
+  </div>`:''}
+  ${e.hit&&e.opts.length?`<div style="display:grid;gap:8px"><h3>Financing options (Secc. 24.1 rules 9–10)${e.supervisor?` · at the ${P.ext}% limit with Supervisor`:''}</h3>
+    <div class="tablewrap"><table class="ladder" id="optTable"><thead><tr><th>Term</th><th>Prima</th><th>Financed</th><th>Bi-monthly</th><th>Payment/income</th><th>Flat APR</th><th></th></tr></thead><tbody>${optRows}</tbody></table></div>
+    <span class="hint">${ok?`The seller shows only the recommended option; the others only if the client declines it. ${isRec?'Click another option to see it as the client’s choice.':`<b>Showing the client’s choice of ${f.t} months.</b> Click the recommended row to go back.`}`:'Options shown for reference; the application is rejected.'}${e.adj?` Payment limit applied to ${100-P.adjPct}% of declared income (adjustment clause).`:''}</span></div>`:''}
+  <div class="dtiz">
+    <h3>Payment-to-income ${pct(ratio)} <span style="text-transform:none;letter-spacing:0">· AVANZA monthly payment over declared net income, other debts not added (Art. 11)</span></h3>
+    <div class="zone"><span></span><span></span><span></span><i class="mk" style="left:${mk}%"></i></div>
+    <div class="zone-l"><span>0%</span><span>Limit ${P.base}%</span><span>Plans 1–2 with Supervisor ≤${P.ext}%</span><span>50%+</span></div>
+  </div>
+  <div class="factors"><h3>Score breakdown ${e.hit?`(at Plan ${e.hit.p.id} conditions, 36-month reference)`:''}</h3>
+    ${facs.map(([k,v,m])=>`<div class="factor"><span class="nm">${FN[k]}${k==='f5'&&e.F5.route?` <span class="hint">Route ${e.F5.route}</span>`:''}</span><span class="pt">${v}<small> / ${m}</small></span><div class="bar"><i style="width:${v/m*100}%"></i></div></div>`).join('')}
+    <div class="factor changed"><span class="nm">F1 + F5 credit-history minimum <span class="hint">need ${R.hist}</span></span><span class="pt">${e.hist}<small> / 40</small></span><div class="bar"><i style="width:${e.hist/40*100}%"></i></div></div>
+  </div>
+  <div style="display:grid;gap:8px"><h3>Plan ladder (Secc. 20.1)</h3>
+    <div class="tablewrap"><table class="ladder"><thead><tr><th>Plan</th><th>Conditions</th><th>Bi-monthly</th><th>Ratio</th><th>F2 (cuota-ingreso)</th><th>Total</th><th>Needs</th></tr></thead><tbody>
+    ${e.ladder.map(x=>`<tr class="${e.hit&&e.hit.p.id===x.p.id?'sel':''}" style="cursor:default"><td><b>Plan ${x.p.id}</b></td><td class="num">${tme(x.p).toFixed(2)}% · prima ${pct(x.d,0)} · ${x.t} mo</td><td class="num">${money(x.pay/2)}</td><td class="num">${pct(x.ratio)}</td><td class="num">${x.f2v}</td><td class="num">${x.total??'—'}</td><td class="num">${x.p.min} ${x.ok?'✓':''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <span class="hint">Each plan is scored at its own rate, its minimum prima (or the client's, if higher) and the 36-month reference term, the same for every applicant. The first plan the client reaches is assigned. The options and the payment limit come afterwards and don't change the plan.</span>
+  </div>
+  <div style="display:grid;gap:8px"><h3>Requirements</h3>
+    <ul class="gates">${e.gates.map(g=>`<li class="${g.ok?'ok':'no'}"><span class="ic">${g.ok?'✓':'✕'}</span><span>${g.l} <span class="num" style="color:var(--muted)">${g.v?'· '+g.v:''}</span></span><span class="ar">${g.art}</span></li>`).join('')}
+    ${f?`<li class="ok"><span class="ic">✓</span><span>Amount financed within ${money0(f.p.minAmt)}–${money0(f.maxAmt)} <span class="num" style="color:var(--muted)">· ${money0(f.fin)}</span></span><span class="ar">Secc. 24.1</span></li><li class="ok"><span class="ic">✓</span><span>Payment within ${pct(f.lim,0)} of ${e.adj?'adjusted ':''}income <span class="num" style="color:var(--muted)">· ${pct(f.ratioCap)}</span></span><span class="ar">Art. 11</span></li>`:''}</ul>
+  </div>
+  ${e.flags.length?`<div style="display:grid;gap:8px"><h3>Notes</h3><ul class="flags">${e.flags.map(x=>`<li class="${x.t}">${x.m}</li>`).join('')}</ul></div>`:''}
+  <div class="compare">${MODE==='policy'?'Launch mode':'Política v03'}: <b>${RES[o.res]}</b>${o.hit&&o.res!=='rejected'?`, Plan ${o.hit.p.id}`:''}${o.res==='rejected'&&o.failed.length?` (${o.failed.map(g=>g.l).join('; ')})`:''}</div>`;
+  $('out').querySelectorAll('#optTable tr.pick').forEach(tr=>{const go=()=>{SEL=+tr.dataset.t;renderOut()};tr.addEventListener('click',go);tr.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();go()}})});
+}
+
+function cell(e){
+  if(e.res==='rejected')return `<span class="tag rejected">Rechazada</span><div class="cdesc">${e.failed.map(g=>g.l).join('; ')||'—'}</div>`;
+  const f=e.rec;
+  return `<span class="tag ${e.res==='pending'?'conditional':e.res}">${RES[e.res]}</span>${e.counters.length?`<div class="cdesc" style="color:var(--bad)">Declined as requested</div><div class="cdesc">Accepted with: ${e.counters.map(c=>c.s).join(' · ')}</div>`:''}<div class="cdesc num">${e.hit.total} pts · Plan ${e.hit.p.id} · TME ${tme(e.hit.p).toFixed(2)}% · prima ${pct(f.downPct,0)} · ${f.t} mo · ${money(f.pay/2)} bi-monthly</div>${e.pend.length?`<div class="cdesc">Pending: ${e.pend.join('; ')}</div>`:''}`;
+}
+function renderCases(){
+  const ms=['policy','launch'],L={policy:'Política v03',launch:'Launch mode'};
+  const Rs={policy:rulesFor('policy'),launch:rulesFor('launch')};
+  $('cases').innerHTML=`<thead><tr><th>Case</th>${ms.map(m=>`<th class="grp" style="${m===MODE?'color:var(--ink)':''}">${L[m]}${m===MODE?' ●':''}</th>`).join('')}</tr></thead>
+  <tbody>${CASES.map(c=>`<tr data-id="${c.id}" class="${current===c.id?'sel':''}" tabindex="0"><td><b>${c.id}. ${c.name}</b><div class="cdesc">${c.desc}</div></td>${ms.map(m=>`<td class="gl">${cell(evaluate(c.a,Rs[m]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('cases').querySelectorAll('tbody tr').forEach(tr=>{
+    const go=()=>{const c=CASES.find(x=>x.id===tr.dataset.id);current=c.id;SEL=null;$('caseName').textContent=`Case ${c.id} · ${c.name}`;writeForm(c.a);render()};
+    tr.addEventListener('click',go);tr.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();go()}});
+  });
+  const nA=R=>CASES.filter(c=>evaluate(c.a,R).res!=='rejected').length;
+  $('apprate').textContent=`Not rejected: Política v03 ${nA(Rs.policy)} of ${CASES.length} · Launch mode ${nA(Rs.launch)} of ${CASES.length}. Click a row to load it.`;
+  const minPrice=P.plans.map(p=>`Plan ${p.id} ${money0(Math.ceil(p.minAmt/(1-p.down/100)))}`).join(', ');
+  const passL=CASES.filter(c=>evaluate(c.a,Rs.launch).res!=='rejected').map(c=>c.id);
+  const ladderHits=CASES.filter(c=>evaluate(c.a,Rs.policy).flags.some(f=>f.m.startsWith('Ladder'))).map(c=>c.id);
+  const q=evaluate(CASES.find(c=>c.id==='Q').a,Rs.policy),r=evaluate(CASES.find(c=>c.id==='R').a,Rs.policy);
+  $('findings').innerHTML=`
+   <div class="finding"><b>Policy example reproduced</b><span>Case Q: Plan 1 gives ${q.ladder[0].total} pts (bi-monthly ${money(q.ladder[0].pay/2)}), Plan 2 gives ${q.ladder[1].total} (${money(q.ladder[1].pay/2)}), so Plan ${q.hit.p.id}. With 40% prima (case R): ${money(r.ladder[0].pay/2)} bi-monthly, ${r.ladder[0].total} pts, Plan ${r.hit.p.id}. Same as Secc. 20.1.</span></div>
+   <div class="finding"><b>Bad payers can't get through</b><span>Scores 1–300 and the Dirty segment are rejected outright, and the 20-point minimum on F1 + F5 (credit history) stops a clean 301–400 file (case E).</span></div>
+   <div class="finding"><b>No Equifax file needs full Route B</b><span>Sin datos gets 10 pts in F1 (Score de Equifax), so it needs the full 10 pts of Route B to reach 20. Case B passes; case C, with partial proof, is rejected.</span></div>
+   <div class="finding"><b>Income evidence</b><span>Only the applicant’s statement is not financeable (case S). Informal evidence is accepted with special tracking (case T); the adjustment clause in Policy parameters shows its effect when active.</span></div>
+   <div class="finding"><b>Cheapest bike each plan can finance</b><span>With the $1,000 minimum and each plan's minimum prima: ${minPrice}. Case J ($1,050) can't be financed in any plan.</span></div>
+   <div class="finding"><b>Ladder</b><span>${ladderHits.length?`Case${ladderHits.length>1?'s':''} ${ladderHits.join(', ')} drop${ladderHits.length>1?'':'s'} a plan because the score only reaches the higher plan at its lower rate.`:'None of these cases sits on a plan boundary.'}</span></div>
+   <div class="finding"><b>Launch mode</b><span>${passL.length} of ${CASES.length} cases get through${passL.length?` (${passL.join(', ')})`:''}. Only clients assigned to the open plans get through; every other rule is the policy’s.</span></div>`;
+}
+function renderRules(){
+  $('mPolicy').classList.toggle('on',MODE==='policy');$('mLaunch').classList.toggle('on',MODE==='launch');
+  $('mPolicy').setAttribute('aria-pressed',MODE==='policy');$('mLaunch').setAttribute('aria-pressed',MODE==='launch');
+  $('launchPanel').hidden=MODE!=='launch';
+  $('modeNote').textContent=MODE==='policy'?'Every rule as written in Política de Créditos v03.':'Política v03 with lending limited to the open plans below. Every other rule is unchanged.';
+}
+function renderRef(){
+  const R=rulesFor(MODE);
+  const card=(t,rows)=>`<div class="refcard"><b>${t}</b><table>${rows.map(r=>`<tr class="${r[2]?'new':''}"><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table></div>`;
+  const pl=sortedPlans();
+  $('refInner').innerHTML=`<div class="refgrid">
+   ${card('F1 · Score de Equifax (30)',[['801–999',30],['701–800',25],['601–700',20],['501–600',15],['401–500',10],['301–400',5],['Sin datos',10],['1–300 or Dirty','reject']])}
+   ${card('F2 · Relación cuota-ingreso (30)',[['Up to 15%',30],['15–20%',25],['20–25%',20],['25–30%',15],['30–35%',10],['35–40%',5],['Over 40%',0]])}
+   ${card('F3 · Estabilidad (20)',[['24 months or more',20],['12 to 23 months',15],['6 to 11 months',10],['3 to 5 months',5],['Under 3 months',0]])}
+   ${card('F4 · Verificación (10)',[['Documents valid','4 / 2 / 0'],['Income verifiable','3 / 1 / 0'],['Address and contact','2 / 1 / 0'],['References verified','1 / – / 0']])}
+   ${card('F5 · Comportamiento (10)',[['Route A: EQ0, GT0',''],['No current arrears','4 / 2 / 0'],['On time 12 months','4 / – / 0'],['No serious defaults','2 / 1 / 0'],['Route B: sin datos, NB',''],['Regular payment proven','8 / 4 / 0'],['No negative history','2 / 1 / 0']])}
+   ${card('Plans by total score',[...pl.map(p=>[`Plan ${p.id}: ${p.min}–${planMaxScore(p)}`,`${tme(p).toFixed(2)}% · ${p.down}%`]),['Under '+pl[3].min,'not eligible'],[`F1 + F5 under ${R.hist}`,'reject',R.hist!==P.hist],...(R.launch?[[`Launch: Plans ${[1,2,3,4].filter(k=>R.plans[k]).join(', ')} only`,'others reject',true]]:[])])}
+  </div><p class="hint" style="margin:0">F4 and F5 points: complete / partial / fails. Plans: TME with IVA · minimum prima. In F2 (debt ratio) the ratio uses the plan ladder at a 36-month reference term. Maximum term 48 months in Plans 1–2, 36 in Plans 3–4; 24 at age 60. Teal marks launch-mode rules.</p>`;
+}
+function renderCollateral(){
+  const rows=collateralCheck();
+  $('ctable').innerHTML=`<thead><tr><th>Plan</th>${TERMS.map(t=>`<th>${t} mo</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr style="cursor:default"><td><b>Plan ${r[0].p.id}</b> <span class="hint">prima ${r[0].p.down}%</span></td>${TERMS.map(t=>{const x=r.find(y=>y.t===t);return x?`<td class="num" style="color:var(${x.margin>=0?'--good':'--bad'})">${x.margin>=0?'✓':'✕'} ${(x.margin*100).toFixed(1)}%<span class="hint"> · mo ${x.month}</span></td>`:'<td class="hint">n/a</td>'}).join('')}</tr>`).join('')}</tbody>`;
+}
+function renderParams(){
+  $('ptable').innerHTML=`<thead><tr><th>Plan</th><th>Min score</th><th>Rate w/o IVA (%)</th><th>TME</th><th>Max term</th><th>Min prima (%)</th><th>Min amount</th><th>Max amount</th></tr></thead><tbody>${P.plans.map((p,i)=>`<tr style="cursor:default"><td><b>Plan ${p.id}</b></td><td><input type="number" id="pp_min${i}" value="${p.min}" step="1"></td><td><input type="number" id="pp_rate${i}" value="${p.rate}" step="0.1"></td><td class="num" id="pp_tme${i}">${tme(p).toFixed(2)}%</td><td><select id="pp_term${i}"><option value="36" ${p.term===36?'selected':''}>36</option><option value="48" ${p.term===48?'selected':''}>48</option></select></td><td><input type="number" id="pp_dn${i}" value="${p.down}" step="1"></td><td><input type="number" id="pp_mn${i}" value="${p.minAmt}" step="50"></td><td><input type="number" id="pp_mx${i}" value="${p.maxAmt}" step="100"></td></tr>`).join('')}</tbody>`;
+  const bind=(id,k,i)=>{const el=$(id);el.addEventListener(el.tagName==='SELECT'?'change':'input',ev=>{P.plans[i][k]=parseFloat(ev.target.value)||0;$('pp_tme'+i).textContent=tme(P.plans[i]).toFixed(2)+'%';render()})};
+  P.plans.forEach((p,i)=>{bind('pp_min'+i,'min',i);bind('pp_rate'+i,'rate',i);bind('pp_term'+i,'term',i);bind('pp_dn'+i,'down',i);bind('pp_mn'+i,'minAmt',i);bind('pp_mx'+i,'maxAmt',i)});
+  [['p_inc','minIncome'],['p_base','base'],['p_ext','ext'],['p_hist','hist'],['p_legal','legalMax'],['p_usury','usury'],['p_iva','iva'],['p_adjPct','adjPct']].forEach(([id,k])=>{$(id).value=P[k];$(id).addEventListener('input',e=>{P[k]=parseFloat(e.target.value)||0;P.plans.forEach((p,i)=>$('pp_tme'+i).textContent=tme(p).toFixed(2)+'%');render()})});
+  $('p_adjOn').checked=P.adjOn;$('p_adjOn').addEventListener('change',e=>{P.adjOn=e.target.checked;render()});
+  P.dep.forEach((v,i)=>{$('d_'+i).value=v;$('d_'+i).addEventListener('input',e=>{P.dep[i]=parseFloat(e.target.value)||0;renderCollateral()})});
+}
+function renderSegs(){$('lPlans').innerHTML=[1,2,3,4].map(k=>`<label><input type="checkbox" data-plan="${k}" ${LAUNCH.plans[k]?'checked':''}> Plan ${k}</label>`).join('');
+  $('lPlans').querySelectorAll('input').forEach(i=>i.addEventListener('change',e=>{LAUNCH.plans[e.target.dataset.plan]=e.target.checked;render()}))}
+function render(){renderRules();renderRef();renderOut();renderCases();renderCollateral()}
+
+/* ---------- wiring ---------- */
+$('mPolicy').addEventListener('click',()=>{MODE='policy';SEL=null;render()});
+$('mLaunch').addEventListener('click',()=>{MODE='launch';SEL=null;render()});
+renderSegs();
+const num=(id,get,set)=>{$(id).value=get();$(id).addEventListener('input',e=>{set(parseFloat(e.target.value)||0);render()})};
+$('app').addEventListener('input',()=>{syncForm();SEL=null;if(current){current=null;$('caseName').textContent='Custom applicant (edited)'}render()});
+$('app').addEventListener('submit',e=>e.preventDefault());
+renderParams();
+current='A';$('caseName').textContent='Case A · Salaried, good history';
+writeForm(CASES[0].a);render();
+</script>
+
+</body></html>
